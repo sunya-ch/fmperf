@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-bash
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vllm-bash
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vllm-bash
+    spec:
+      initContainers:
+      - name: downloader
+        image: busybox
+        command: ["/bin/bash", "-c"]
+        args:
+        - "wget -P /tmp/dataset https://huggingface.co/datasets/anon8231489123/ShareGPT_Vicuna_unfiltered/resolve/main/ShareGPT_V3_unfiltered_cleaned_split.json"
+        volumeMounts:
+          - name: dataset
+            mountPath: /tmp/dataset
+      containers:
+      - name: vllm-bash
+        image: vllm/vllm-openai:latest
+        command: ["sh", "-c"]
+        args:
+        - "sleep infinity"
+        resources:
+          requests:
+            nvidia.com/gpu: "1"
+          limits:
+            nvidia.com/gpu: "1"
+        volumeMounts:
+          - name: dataset
+            mountPath: /tmp/dataset
+        env:
+        - name: VLLM_ENDPOINT
+          value: "http://infra-pd-inference-gateway-istio.llm-d-pd.svc:80"
+        - name: HF_HOME
+          value: /tmp/.cache/huggingface
+        - name: HF_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: hf-token-secret
+              key: token
+      volumes:
+        - name: dataset
+          emptyDir: {}
